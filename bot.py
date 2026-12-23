@@ -30,6 +30,7 @@ ICONS = {"top": (941, 97),          # Fruit Pop tren hang icon
          "chevron": (940, 83)}      # nut mui ten de bung bang icon
 DANGER = 7                  # qua lan toi cot thu may (tinh tu phai) thi duoc dung dua phep
 BAD_FIT = 60                # sai lech mau trung binh toi da moi kenh
+GOOD_FIT = 30    # khop te hon muc nay thi thu them ti le kia
 FULL = (1 << ROWS) - 1
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -253,6 +254,8 @@ class Screen:
         self.g.SelectObject(self.dc, ctypes.c_void_p(bmp))
         self.buf = (ctypes.c_ubyte * (self.w * self.h * 4)).from_address(bits.value)
 
+    k = None    # ti le giao dien; None = trung binh nhan cua rong va cao
+
     def resized(self):
         rect = wintypes.RECT()
         self.u.GetClientRect(ctypes.c_void_p(self.hwnd), ctypes.byref(rect))
@@ -273,7 +276,7 @@ class Screen:
         return self.at(BX + (col - 1) * CW, BY + row * CH)
 
     def at(self, x, y):
-        k = (self.w / BASE_W * self.h / BASE_H) ** 0.5
+        k = self.k or (self.w / BASE_W * self.h / BASE_H) ** 0.5
         return int(self.w / 2 + (x - BASE_W / 2) * k), int(self.h / 2 + (y - BASE_H / 2) * k)
 
     def cell(self, col, row):
@@ -294,6 +297,19 @@ class Screen:
 
     def read(self, templates):
         """Tra ve (pieces, preview, do khop te nhat)."""
+        state = self.read_once(templates)
+        if state[2] < GOOD_FIT:
+            return state
+        # cua so rong thi game co gian theo chieu cao, khong theo trung binh nhan: lay cach khop hon
+        old = self.k
+        self.k = None if old else self.h / BASE_H
+        other = self.read_once(templates)
+        if other[2] < state[2]:
+            return other
+        self.k = old
+        return state
+
+    def read_once(self, templates):
         self.grab()
         pieces, preview, worst = [], [], 0.0
         for col in list(range(1, COLS + 1)) + [PREVIEW_COL]:

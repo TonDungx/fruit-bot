@@ -46,6 +46,18 @@ for name, (geo, pieces) in BOARDS.items():
                 if (col, row) not in used:
                     templates.setdefault("empty", []).append([sample(im, geo, col, row)])
 templates["empty"] = templates["empty"][::4]    # nuoc: lay thua la du, doc nhanh hon
+# ban sap thua: vien ban nhap nhay do, them mau o nuoc o hang/cot ngoai (cac o trong cua red*.png)
+RED_EMPTY = {1: (1, 2, 3, 4, 5, 6, 7, 8), 2: (1,), 3: (1,), 6: (1,), 7: (1,), 8: (1,), 9: (8,), 10: (8,)}
+for i in range(6):
+    im = Image.open(sys.argv[1] + "/red%d.png" % i).convert("RGB")
+    w, h = im.size
+    k = h / 623      # cua so rong: game co gian theo chieu cao
+    geo = (w / 2 + (190 - 577.5) * k, h / 2 + (75 - 311.5) * k, 68.7 * k, 44.5 * k)
+    for col, rows in RED_EMPTY.items():
+        for row in rows:
+            one = [sample(im, geo, col, row)]
+            if one not in templates["empty"]:
+                templates["empty"].append(one)
 # cot xem truoc co nen be, can mau rieng (kiwi/mang cut tren nen be de bi doc thanh o trong)
 CLIENT, CROP = (190, 75, 68.7, 44.5), (40, 5, 68.7, 44.5)
 PREVIEWS = {
