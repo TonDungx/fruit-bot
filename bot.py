@@ -27,7 +27,9 @@ CLOSE_XY = (1103, 25)       # nut X cua mini game
 # nut de vao lai mini game khi bi vang ra man hinh the gioi (tam nut, toa do chuan)
 ICONS = {"top": (941, 97),          # Fruit Pop tren hang icon
          "menu": (685, 150),        # Fruit Pop trong bang icon da bung (ban do thu gon menu)
-         "chevron": (940, 83)}      # nut mui ten de bung bang icon
+         "chevron": (940, 83),      # nut mui ten de bung bang icon
+         "popup_x": (793, 198),    # nut X cua bang moi vao doi che ban choi
+         "top2": (1014, 105)}      # Fruit Pop khi co them hang icon su kien
 DANGER = 7                  # qua lan toi cot thu may (tinh tu phai) thi duoc dung dua phep
 BAD_FIT = 60                # sai lech mau trung binh toi da moi kenh
 GOOD_FIT = 30    # khop te hon muc nay thi thu them ti le kia
@@ -394,11 +396,15 @@ def recover(screen, templates, timeout=90):
     while time.time() < end and screen.active() and not screen.stop_requested():
         screen.grab()
         r, _, b = screen.pixel(*screen.at(*REMATCH_XY))
-        seen = {name: dist(tuple(v for p in icon_points(*xy) for v in screen.pixel(*screen.at(*p))),
-                           templates["icons"][name]) for name, xy in ICONS.items()}
-        name = next((n for n in ("top", "menu") if seen[n] < 30), None)
+        for k in (None, screen.h / BASE_H):     # hai cach tinh ti le, xem read()
+            screen.k = k
+            seen = {name: dist(tuple(v for p in icon_points(*xy) for v in screen.pixel(*screen.at(*p))),
+                               templates["icons"][name]) for name, xy in ICONS.items()}
+            name = next((n for n in ("popup_x", "top", "top2", "menu") if seen[n] < 30), None)
+            if name or seen["chevron"] < 35:
+                break
         if name:
-            print("Ngoai mini game -> mo Fruit Pop (%s)" % name)
+            print("Dong bang moi vao doi" if name == "popup_x" else "Ngoai mini game -> mo Fruit Pop (%s)" % name)
             screen.click(*ICONS[name])
         elif seen["chevron"] < 35:
             print("Menu dang thu gon -> bung ra")
@@ -496,11 +502,27 @@ def main():
             screen.click(*REFRESH_XY)
             time.sleep(1.5)
             after = wait_stable(screen, templates)
-            if not after or after[0] == pieces:
-                print("Dung: het nuoc an toan, het dua phep va refresh.")
-                break
-            print("refresh: xao lai ban")
-            continue
+            if after and after[0] != pieces:
+                print("refresh: xao lai ban")
+                continue
+            after = None
+            # co --until: keo 1 nuoc bat ky cho tran ban, ra man Rematch roi choi van moi
+            last = wait_stable(screen, templates) if args.until else None
+            if last and best_move(last[0], last[1]) is None:
+                key = next((k for k, _ in moves(last[0])), None)
+                if key and screen.active() and not screen.stop_requested():
+                    (col, top, _, _, _), nt = key
+                    x, y0 = screen.point(col + 0.5, top + 0.5)
+                    screen.drag(x, y0, screen.point(col + 0.5, nt + 0.5)[1])
+                    print("het duong: ket thuc van, choi van moi")
+                    time.sleep(5)
+                    if recover(screen, templates):
+                        wand_ok = True
+                        continue
+            elif last:
+                continue
+            print("Dung: het nuoc an toan, het dua phep va refresh.")
+            break
         (col, top, ln, _, _), nt = mv
         x, y0 = screen.point(col + 0.5, top + 0.5)      # nam giua o dau cua qua
         _, y1 = screen.point(col + 0.5, nt + 0.5)

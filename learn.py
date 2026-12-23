@@ -94,6 +94,12 @@ for name, source in (("top", "p_world.png"), ("menu", "p_farm.png"), ("chevron",
     k = (w / 1155 * h / 623) ** 0.5
     templates["icons"][name] = [v for x, y in icon_points(*ICONS[name])
                                 for v in im.getpixel((int(w / 2 + (x - 577.5) * k), int(h / 2 + (y - 311.5) * k)))]
+# mau chup o cua so rong: ti le theo chieu cao
+for name, source in (("top2", "p_world2.png"), ("popup_x", "p_invite.png")):
+    im = Image.open(sys.argv[1] + "/" + source).convert("RGB")
+    w, h = im.size
+    templates["icons"][name] = [v for x, y in icon_points(*ICONS[name])
+                                for v in im.getpixel((int(w / 2 + (x - 577.5) * h / 623), int(h / 2 + (y - 311.5) * h / 623)))]
 with open("templates.json", "w") as f:
     json.dump(templates, f, separators=(",", ":"))
 print({k: len(v) for k, v in templates.items() if k not in ("preview", "icons")}, {k: len(v) for k, v in preview.items()})
