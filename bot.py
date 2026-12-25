@@ -32,6 +32,7 @@ ICONS = {"top": (941, 97),          # Fruit Pop tren hang icon
          "top2": (1014, 105)}      # Fruit Pop khi co them hang icon su kien
 DANGER = 7                  # qua lan toi cot thu may (tinh tu phai) thi duoc dung dua phep
 BAD_FIT = 60                # sai lech mau trung binh toi da moi kenh
+CLEAN_FIT = 44              # tren muc nay thuong la co dong thong bao chay de len ban -> cho no troi qua
 GOOD_FIT = 30    # khop te hon muc nay thi thu them ti le kia
 FULL = (1 << ROWS) - 1
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -247,6 +248,7 @@ class Screen:
         self.u.GetClientRect(h, ctypes.byref(rect))
         self.u.ClientToScreen(h, ctypes.byref(origin))
         self.x, self.y, self.w, self.h = origin.x, origin.y, rect.right, rect.bottom
+        self.k = self.h / BASE_H    # game co gian theo chieu cao; read() thu cach kia neu khong khop
         self.cache = {}
         self.screen = ctypes.c_void_p(self.u.GetDC(None))
         self.dc = ctypes.c_void_p(self.g.CreateCompatibleDC(self.screen))
@@ -380,10 +382,51 @@ def wait_stable(screen, templates, timeout=8.0):
         state = screen.read(templates)
         same = same + 1 if last and state[:2] == last[:2] else 0
         last = state
-        if same >= 2 and state[2] < BAD_FIT:
+        if same >= 2 and state[2] < CLEAN_FIT:
             return state
         time.sleep(0.1)
-    return None
+    return last if same >= 2 and last[2] < BAD_FIT else None    # het gio: chap nhan ban hoi nhoe
+
+
+SCORE_BOX = (285, 514, 470, 550)    # vung so "Current Score", toa do chuan
+
+
+def glyphs(on, w, h):
+    """Tach anh nhi phan thanh tung chu so, moi so thu ve luoi 6x9 (chuoi 0/1)."""
+    out, x = [], 0
+    while x < w:
+        x0 = x
+        while x < w and any(on(x, y) for y in range(h)):
+            x += 1
+        if x - x0 > 3:
+            rows = [y for y in range(h) if any(on(i, y) for i in range(x0, x))]
+            y0, gh, gw = rows[0], rows[-1] - rows[0] + 1, x - x0
+            if gh > 15:     # bo dom sang nho
+                out.append("".join("1" if on(x0 + (2 * i + 1) * gw // 12, y0 + (2 * j + 1) * gh // 18) else "0"
+                                   for j in range(9) for i in range(6)))
+        x += 1
+    return out
+
+
+def score_mask(screen):
+    x0, y0, x1, y1 = SCORE_BOX
+
+    def on(x, y):
+        r, g, _ = screen.pixel(*screen.at(x0 + x, y0 + y))
+        return r > 200 and g > 160
+    return on, x1 - x0, y1 - y0
+
+
+def read_score(screen, digits):
+    """Diem hien tai tren man hinh, None neu khong doc chac."""
+    screen.grab()
+    text = ""
+    for glyph in glyphs(*score_mask(screen)):
+        dist_, digit = min((sum(a != b for a, b in zip(glyph, t)), d) for d, t in digits)
+        if dist_ > 8:
+            return None
+        text += digit
+    return int(text) if text else None
 
 
 def icon_points(cx, cy):
@@ -444,9 +487,12 @@ def main():
     ap.add_argument("--moves", type=int, default=10000)
     ap.add_argument("--title", default="ToW")
     ap.add_argument("--debug", action="store_true", help="in ban khi lech mo phong")
+    ap.add_argument("--target", type=int, help="dat diem nay thi dung, vd 60000")
     ap.add_argument("--until", help="gio dung, vd 13:30")
     args = ap.parse_args()
     templates, screen = load_templates(), Screen(args.title)
+    with open(os.path.join(HERE, "digits.json")) as f:
+        digits = json.load(f)
     after, fails, wand_ok = None, 0, True
     for n in range(1, args.moves + 1):
         if args.until and time.strftime("%H:%M") >= args.until.zfill(5):
@@ -466,6 +512,12 @@ def main():
                 continue
             print("Dung: khong doc duoc ban (popup / het van / qua la).")
             break
+        if args.target and (read_score(screen, digits) or 0) >= args.target:
+            time.sleep(1)       # doc lai lan nua cho chac, khong dung vi doc nham
+            score = read_score(screen, digits)
+            if score and score >= args.target:
+                print("Dung: dat %d diem" % score)
+                break
         pieces, preview, worst = state
         i = wand_move(pieces, preview) if wand_ok and not args.dry else None
         if i is not None and screen.active() and not screen.stop_requested():
